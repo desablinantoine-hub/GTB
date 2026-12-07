@@ -1,0 +1,18 @@
+# Blueprint Render — La Combine (site statique : aucun serveur, aucun build)
+services:
+  - type: web
+    runtime: static
+    name: la-combine
+    branch: main
+    buildCommand: echo "Pas de build : le jeu est déjà prêt"
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
