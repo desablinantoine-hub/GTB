@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Combine — prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: polar urbain, nuit humide, débrouille — sec et un peu ironique
+   IDEA: un studio miteux vu à travers les yeux du joueur, l'interface comme un vieux PC et un téléphone fissuré
+   PICTURE: la scène 3D plein écran, rien autour
+   COLOUR and TYPE: nuit bleu pétrole #0d1419, lumière d'ampoule #ffb347, accent sirène #ff3b4a ; Anton + Space Grotesk
+   LAYOUT: HUD discret dans les coins, overlays centrés pour l'ordi et le téléphone */
+:root{color-scheme:dark;--bg:#0d1419;--ink:#eef0ea;--muted:#9aa6a8;--amber:#ffb347;--siren:#ff3b4a;--legal:#4fd18b;--gris:#c9b458;--ill:#ff3b4a;--scam:#b36bff;--inv:#56b6ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Space Grotesk",system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+.hidden{display:none!important}
+button{font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="gl" tabindex="0"></canvas>
+
+<style>
+#hud{position:fixed;left:16px;top:14px;display:grid;gap:6px;pointer-events:none;text-shadow:0 1px 3px #000}
+#hud .cash{font:32px/1 Anton,sans-serif;letter-spacing:.5px}
+#hud .row{display:flex;gap:14px;font-size:13px;color:var(--muted)}
+#hud .bar{width:120px;height:6px;background:#ffffff1f;border-radius:4px;overflow:hidden;margin-top:5px}
+#hud .bar i{display:block;height:100%;background:var(--siren);width:0}
+#clock{position:fixed;right:16px;top:14px;text-align:right;pointer-events:none;text-shadow:0 1px 3px #000}
+#clock b{font:28px/1 Anton,sans-serif;display:block}
+#clock span{font-size:13px;color:var(--muted)}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff9;pointer-events:none}
+#prompt{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);background:#000a;padding:8px 14px;border-radius:8px;font-size:14px;pointer-events:none;white-space:nowrap}
+#prompt kbd{background:var(--amber);color:#000;border-radius:4px;padding:1px 7px;font-weight:600;margin-right:6px}
+#toasts{position:fixed;right:16px;top:150px;display:grid;gap:8px;width:min(340px,80vw);pointer-events:none}
+.toast{background:#0b1116ee;border-left:4px solid var(--amber);padding:10px 12px;border-radius:6px;font-size:13.5px;animation:tin .3s ease}
+.toast.bad{border-color:var(--siren)}.toast.good{border-color:var(--legal)}
+@keyframes tin{from{transform:translateX(20px);opacity:0}}
+#loc{position:fixed;left:16px;bottom:262px;font:18px Anton,sans-serif;letter-spacing:.4px;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none}
+#sample{position:fixed;right:16px;bottom:10px;font-size:12px;color:#ffffff70;pointer-events:none}
+#mm{position:fixed;left:16px;bottom:40px;width:200px;height:200px;border-radius:50%;border:3px solid #0b0f14;box-shadow:0 4px 18px #000a;background:#1a1e22;pointer-events:none}
+#bars{position:fixed;left:16px;bottom:16px;width:200px;display:grid;grid-template-columns:3fr 2fr;gap:4px;pointer-events:none}
+#bars div{height:8px;background:#0008;border:1px solid #000;border-radius:2px;overflow:hidden}
+#bars i{display:block;height:100%;width:100%}
+#b-hp i{background:linear-gradient(#5fd35f,#2e8b2e)}#b-ar i{background:linear-gradient(#7ab8ff,#2f6fc9)}
+#stars{display:flex;justify-content:flex-end;gap:3px;font-size:24px;line-height:1;color:#ffffff30;text-shadow:0 1px 3px #000;margin-top:6px}#stars span{display:block}
+#stars .on{color:#ffd23a}#stars.blink .on{animation:bl .5s steps(2) infinite}@keyframes bl{50%{opacity:.25}}
+#weap{margin-top:6px;background:#0009;border-radius:8px;padding:6px 10px;display:inline-block;text-align:right}
+#weap b{display:block;font:18px Anton,sans-serif}#weap span{font-size:13px;color:#ddd}
+#obj{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#000b;border:1px solid #ffffff22;border-radius:10px;padding:8px 16px;font-size:14.5px;max-width:min(560px,70vw);text-align:center;pointer-events:none}
+#obj small{display:block;color:var(--amber);font-size:12.5px}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,0,0,.75));opacity:0;transition:opacity .25s}
+#big{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;background:#0007}
+#big-t{font:clamp(48px,9vw,110px)/1 Anton,sans-serif;letter-spacing:4px;text-shadow:0 4px 20px #000;text-align:center}
+#big p{font-size:16px;text-align:center;margin:10px 0 0}
+#cross.gun{width:22px;height:22px;margin:-11px;border-radius:0;background:none;border:0}
+#cross.gun::before,#cross.gun::after{content:"";position:absolute;background:#fffc;box-shadow:0 0 2px #000}
+#cross.gun::before{left:10px;top:0;width:2px;height:22px}#cross.gun::after{top:10px;left:0;height:2px;width:22px}
+#cross.hit::before,#cross.hit::after{background:#ff4040}
+</style>
+<div id="hud" class="hidden">
+  <div class="cash" id="h-cash">150 €</div>
+  <div class="row"><span>Rue <b id="h-rep">0</b></span><span>Standing <b id="h-std">0</b>/6</span><span id="h-bankw" class="hidden">Banque <b id="h-bank">0 €</b></span></div>
+  <div class="row"><span>Attention police</span><span>· <b>T</b> téléphone · <b>M</b> mission</span></div>
+  <div class="bar"><i id="h-heat"></i></div>
+</div>
+<div id="clock" class="hidden"><b id="c-time">08:00</b><span id="c-day">Jour 1 / 7</span>
+  <div id="stars">★★★★★</div><div id="weap"><b id="w-name">Poings</b><span id="w-ammo"></span></div></div>
+<canvas id="mm" width="200" height="200" class="hidden"></canvas>
+<div id="bars" class="hidden"><div id="b-hp"><i></i></div><div id="b-ar"><i></i></div></div>
+<div id="obj" class="hidden"></div>
+<div id="hurt"></div>
+<div id="big" class="hidden"><div><div id="big-t"></div><p id="big-p"></p></div></div>
+<div id="cross" class="hidden"></div>
+<div id="prompt" class="hidden"></div>
+<div id="toasts"></div>
+<div id="loc" class="hidden"></div>
+<div id="sample">Prototype · lieux, chiffres et personnages fictifs</div>
+
+<style>
+.mapbox{background:#0d1014;border:1px solid #ffffff22;border-radius:12px;padding:12px;width:min(92vh,94vw)}.map-top{display:flex;justify-content:space-between;color:#fff;margin-bottom:8px;font-size:14px}.map-top span{color:#9aa}#bigmap{width:100%;height:auto;display:block;border-radius:8px;background:#1a1d20}.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:#ccd}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.ov{position:fixed;inset:0;display:flex;overflow:auto;background:#05080bcc;padding:16px}.ov>*{margin:auto;flex:none}
+.laptop{width:min(920px,96vw);height:min(620px,92vh);background:#1c2a33;border:14px solid #2b2f33;border-radius:12px 12px 4px 4px;box-shadow:0 30px 80px #000;display:flex;flex-direction:column}
+.lt-top{display:flex;gap:4px;padding:8px 8px 0;background:#13202a;flex-wrap:wrap}
+.lt-top button{background:#22343f;color:var(--muted);border:0;padding:8px 14px;border-radius:6px 6px 0 0}
+.lt-top button.on{background:#e9e5da;color:#111}
+.lt-top .x{margin-left:auto;background:var(--siren);color:#fff;border-radius:6px;margin-bottom:6px}
+.lt-body{flex:1;overflow:auto;background:#e9e5da;color:#15191c;padding:16px}
+.lt-body h2{font:26px/1.1 Anton,sans-serif;margin:0 0 4px;letter-spacing:.3px}
+.lt-body .sub{color:#5a6066;font-size:13px;margin:0 0 14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:#fff;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 1px 0 #0001}
+.tag{align-self:flex-start;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;color:#fff}
+.t-legal{background:#1f9d5c}.t-gris{background:#9a8420}.t-illegal{background:#c81e2c}.t-invest{background:#2a7fc4}.t-scam{background:#1f9d5c}
+.card h3{margin:0;font-size:15.5px;line-height:1.25}
+.card p{margin:0;font-size:13px;color:#4a5056}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px}
+.kv dt{color:#6b7177}.kv dd{margin:0;text-align:right;font-weight:600;white-space:nowrap}
+.go{margin-top:auto;background:#15191c;color:#fff;border:0;border-radius:6px;padding:10px;min-height:40px}
+.go:disabled{background:#c9c5bb;color:#7c7f80;cursor:not-allowed}
+.go.red{background:#c81e2c}
+.list{display:grid;gap:8px}
+.li{background:#fff;border-radius:8px;padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.li small{color:#6b7177}
+.phone{width:min(360px,92vw);height:min(640px,90vh);background:#0a0f13;border:10px solid #222;border-radius:34px;display:flex;flex-direction:column;overflow:hidden;position:relative;box-shadow:0 30px 80px #000}
+.phone::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 58%,#ffffff22 58.4%,transparent 59%),linear-gradient(35deg,transparent 70%,#ffffff18 70.3%,transparent 70.8%);pointer-events:none}
+.ph-top{padding:14px 16px 8px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff14}
+.ph-top b{font:20px Anton,sans-serif;letter-spacing:.4px}
+.ph-top button{background:#ffffff14;color:#fff;border:0;border-radius:20px;padding:6px 12px}
+.ph-body{flex:1;overflow:auto;padding:12px;display:grid;gap:10px;align-content:start}
+.msg{background:#1a242b;border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:13.5px}
+.msg .who{font-size:12px;color:var(--amber);font-weight:600;margin-bottom:3px}
+.msg .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.msg .acts button{border:0;border-radius:16px;padding:7px 12px;background:#ffffff1a;color:#fff;font-size:12.5px}
+.msg .acts button.hot{background:var(--siren)}
+.msg .acts button.ok{background:#1f9d5c}
+.msg.done{opacity:.55}
+.panel{width:min(520px,94vw);background:#0f171c;border:1px solid #ffffff1a;border-radius:14px;padding:22px}
+.panel h2{font:30px/1.05 Anton,sans-serif;margin:0 0 8px;letter-spacing:.4px}
+.panel p{color:#c7cfcf;margin:0 0 10px}
+.panel .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.big{background:var(--amber);color:#111;border:0;border-radius:8px;padding:12px 18px;font-weight:600;min-height:44px}
+.ghost{background:#ffffff14;color:#fff;border:0;border-radius:8px;padding:12px 18px;min-height:44px}
+</style>
+
+<!-- Écran titre -->
+<div class="ov" id="title">
+  <div class="panel" style="width:min(620px,94vw)">
+    <h2 style="font-size:52px">LA COMBINE</h2>
+    <p>Tu as 150 €, un studio qui prend l'eau et 7 jours. Chaque jour, des opportunités tombent : petits boulots, arnaques déguisées, et des plans risqués qui rapportent gros… si la police ou le gang d'en face ne te tombent pas dessus.</p>
+    <p>Ton rival, <b>Yanis</b>, joue la même partie. Tu peux t'allier avec lui, ou le balancer. Lui aussi.</p>
+    <p>Ton studio donne sur <b>Les Lilas</b>. Les missions se font sur le terrain : aller chercher, livrer, tenir un spot. Si la police te recherche, elle te traque. Les Corsaires du port ne te veulent pas de bien. L'armurerie est au sud du quartier.</p>
+    <p>Autour des Lilas : <b>Les Hauts</b> (villas, bijouterie, police nerveuse), la <b>zone industrielle et le port</b> (usines, garage qui rachète les voitures volées) et le <b>quartier d'affaires</b> (tours, banque, grand hôtel). Le métro relie les quatre quartiers.</p>
+    <p style="font-size:13px;color:var(--muted)">ZQSD : se déplacer · <b>Maj</b> courir · <b>E</b> près d'une voiture : la voler, puis ZQSD pour conduire · <b>Espace</b> sauter · Souris : viser · <b>Clic</b> ou <b>F</b> : tirer / frapper · <b>clic droit</b> ou <b>Q</b> : viser · <b>R</b> recharger · <b>1–7</b> ou molette : armes · <b>E</b> interagir · <b>T</b> téléphone · <b>C</b> carte · <b>G</b> graphismes · <b>Échap</b> libérer la souris. Une partie dure environ une heure. À jouer sur ordinateur.</p>
+    <div class="acts"><button class="big" id="b-start" disabled>Construction de la ville…</button><button id="b-new" class="hidden">Nouvelle partie</button></div>
+    <p id="loading" style="font-size:12px;color:var(--muted);margin-top:10px">Génération des textures et du quartier…</p>
+  </div>
+</div>
+
+<!-- Ordinateur -->
+<div class="ov hidden" id="ov-laptop">
+  <div class="laptop">
+    <div class="lt-top" id="lt-tabs">
+      <button data-t="offers" class="on">Annonces</button>
+      <button data-t="active">En cours</button>
+      <button data-t="shop">Améliorer le studio</button>
+      <button data-t="rank">Classement</button>
+      <button class="x" data-close>Fermer ✕</button>
+    </div>
+    <div class="lt-body" id="lt-body"></div>
+  </div>
+</div>
+
+<!-- Téléphone -->
+<div class="ov hidden" id="ov-phone">
+  <div class="phone">
+    <div class="ph-top"><b>Messages</b><button data-close>Fermer</button></div>
+    <div class="ph-body" id="ph-body"></div>
+  </div>
+</div>
+
+<!-- Carte de la ville -->
+<div class="ov hidden" id="ov-map">
+  <div class="mapbox"><div class="map-top"><b>Carte de la ville</b><span>C ou Échap pour fermer</span></div><canvas id="bigmap" width="900" height="900"></canvas>
+  <div class="legend"><span><i style="background:#ffd23a"></i>Mission</span><span><i style="background:#1f5e9a"></i>Métro</span><span><i style="background:#2a7a4a"></i>Banque / DAB</span><span><i style="background:#c9a227"></i>Bijouterie</span><span><i style="background:#c0392b"></i>Armurerie</span><span><i style="background:#e08a1a"></i>Garage</span><span><i style="background:rgba(200,30,30,.6)"></i>Corsaires</span></div></div>
+</div>
+
+<!-- Panneau générique -->
+<div class="ov hidden" id="ov-panel">
+  <div class="panel"><h2 id="p-title"></h2><div id="p-text"></div><div class="acts" id="p-acts"></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/MaskPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="js/tex.js"></script>
+<script src="js/world.js"></script>
+<script src="js/actors.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="js/people.js"></script>
+<script>
+/* on charge d'abord les personnages 3D, puis la ville et le jeu */
+(function () {
+  const L = document.getElementById("loading"); if (L) L.textContent = "Chargement des personnages 3D…";
+  const next = ["js/quartiers.js", "js/district.js", "js/interiors.js", "js/animals.js", "js/game.js"];
+  const go = () => { if (L) L.textContent = "Construction de la ville…"; const step = () => { const f = next.shift(); if (!f) return; const s = document.createElement("script"); s.src = f; s.onload = step; document.body.appendChild(s); }; setTimeout(step, 30); };
+  let done = false; const fin = () => { if (!done) { done = true; go(); } };
+  PEOPLE.preload().then(fin, e => { console.warn("Personnages 3D indisponibles, mode simplifié.", e); fin(); });
+  setTimeout(fin, 25000);
+})();
+</script>
+</body>
+</html>
